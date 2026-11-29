@@ -12,9 +12,6 @@ import ru.ukai.ukai.intake.RequestRow;
 
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.RandomAccessFile;
-import java.nio.channels.FileChannel;
-import java.nio.channels.FileLock;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -44,6 +41,13 @@ public class ExcelDestination implements Destination {
     };
 
     private final AppProperties props;
+    /**
+     * Общая блокировка файла: два одновременных deliveries не должны
+     * мержить строки в один workbook или гонять tmp/atomic-move.
+     * Для горизонтального масштабирования файл-назначение заменяется
+     * адаптером (БД/CRM) — см. README, раздел «Конкурентность».
+     */
+    private final Object fileLock = new Object();
 
     public ExcelDestination(AppProperties props) {
         this.props = props;
@@ -67,13 +71,17 @@ public class ExcelDestination implements Destination {
             if (props.excel().demoErrorOnFirstAttempt() && attempt <= 1) {
                 return DeliveryResult.fail("Файл заблокирован другим процессом");
             }
-            try (RandomAccessFile raf = new RandomAccessFile(file, "rw");
-                 FileChannel channel = raf.getChannel();
-                 FileLock lock = channel.tryLock()) {
-                if (lock == null) {
+            synchronized (fileLock) {
+                appendRow(file, request);
+                Path tmp = file.toPath().resolveSibling(file.getName() + ".tmp");
+                try {
+                    // атомарная замена; если файл открыт в Excel (другой процесс),
+                    // move падает — это и есть реальная ошибка «файл заблокирован»
+                    Files.move(tmp, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                } catch (Exception e) {
+                    Files.deleteIfExists(tmp);
                     return DeliveryResult.fail("Файл заблокирован другим процессом");
                 }
-                appendRow(file, request);
             }
             log.info("Заявка #{} добавлена в Excel-файл {}", request.getSeq(), file);
             return DeliveryResult.ok();
@@ -98,6 +106,7 @@ public class ExcelDestination implements Destination {
                 }
             }
             Row row = sheet.createRow(sheet.getLastRowNum() + 1);
+            // строки заполняются здесь; атомарная замена файла — в deliver()
             List<String> cells = List.of(
                     "#" + String.format("%06d", request.getSeq()),
                     request.getCreatedAt() != null ? DATE_FMT.format(request.getCreatedAt().toInstant()) : "",
@@ -112,12 +121,12 @@ public class ExcelDestination implements Destination {
             for (int i = 0; i < cells.size(); i++) {
                 row.createCell(i).setCellValue(cells.get(i));
             }
-            // запись через временный файл: недописанный Excel нельзя оставить
+            // запись через временный файл: недописанный Excel нельзя оставить;
+            // атомарная замена происходит в deliver() после снятия блокировки
             Path tmp = file.toPath().resolveSibling(file.getName() + ".tmp");
             try (FileOutputStream out = new FileOutputStream(tmp.toFile())) {
                 wb.write(out);
             }
-            Files.move(tmp, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

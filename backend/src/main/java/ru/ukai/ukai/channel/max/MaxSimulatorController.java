@@ -57,7 +57,7 @@ public class MaxSimulatorController {
     @PostMapping("/reset")
     public Map<String, Object> reset(@RequestBody Map<String, String> body) {
         String chatId = body.getOrDefault("chatId", "");
-        sessions.delete("max:" + chatId);
+        sessions.delete(ru.ukai.ukai.dialog.SessionIds.forMax(chatId));
         transport.clear(chatId);
         return Map.of("ok", true);
     }

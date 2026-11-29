@@ -1,5 +1,7 @@
 package ru.ukai.ukai.intake;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -10,10 +12,15 @@ import java.util.Map;
 @Repository
 public class MeterReadingRepository {
 
-    private final NamedParameterJdbcTemplate jdbc;
+    private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {
+    };
 
-    public MeterReadingRepository(NamedParameterJdbcTemplate jdbc) {
+    private final NamedParameterJdbcTemplate jdbc;
+    private final ObjectMapper objectMapper;
+
+    public MeterReadingRepository(NamedParameterJdbcTemplate jdbc, ObjectMapper objectMapper) {
         this.jdbc = jdbc;
+        this.objectMapper = objectMapper;
     }
 
     public void insertFromMetadata(RequestRow request) {
@@ -49,9 +56,7 @@ public class MeterReadingRepository {
             return Map.of();
         }
         try {
-            return new com.fasterxml.jackson.databind.ObjectMapper()
-                    .readValue(json, new com.fasterxml.jackson.core.type.TypeReference<>() {
-                    });
+            return objectMapper.readValue(json, MAP_TYPE);
         } catch (Exception e) {
             return Map.of();
         }

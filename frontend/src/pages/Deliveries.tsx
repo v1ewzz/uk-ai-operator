@@ -3,11 +3,8 @@ import { api } from '../api';
 import { DeliveryRow, DeliverySummary } from '../types';
 import { DeliveryBadge, SourceBadge } from '../components/Badges';
 import PageHeader from '../components/PageHeader';
-
-function fmtDate(iso: string | null) {
-  if (!iso) return '—';
-  return new Date(iso).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' });
-}
+import Pagination from '../components/Pagination';
+import { fmtDate } from '../utils';
 
 export default function Deliveries() {
   const [tab, setTab] = useState<'all' | 'success' | 'error' | 'pending'>('all');
@@ -126,15 +123,7 @@ export default function Deliveries() {
         </table>
       </div>
 
-      <div className="flex items-center justify-between text-sm text-slate-500">
-        <div>Показано {rows.length} из {total}</div>
-        <div className="flex items-center gap-2">
-          <button className="btn-ghost !py-1.5 !px-3" disabled={page === 0} onClick={() => setPage(page - 1)}>←</button>
-          <span>стр. {page + 1}</span>
-          <button className="btn-ghost !py-1.5 !px-3" disabled={(page + 1) * size >= total}
-                  onClick={() => setPage(page + 1)}>→</button>
-        </div>
-      </div>
+      <Pagination page={page} size={size} total={total} shown={rows.length} onPage={setPage} />
     </div>
   );
 }

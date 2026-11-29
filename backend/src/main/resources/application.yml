@@ -5,6 +5,15 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/ukai}
     username: ${DB_USER:ukai}
     password: ${DB_PASSWORD:ukai}
+    hikari:
+      # приём заявок + диалоги + UI; пул небольшой, соединения короткие
+      maximum-pool-size: ${DB_POOL_MAX:10}
+      minimum-idle: 2
+  task:
+    scheduling:
+      # ретраи доставок, уведомления MAX, поллинг — отдельные потоки планировщика
+      pool:
+        size: 4
   flyway:
     enabled: true
   jackson:

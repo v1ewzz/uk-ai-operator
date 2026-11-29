@@ -5,17 +5,11 @@ import {
   CategoryChip, SourceBadge, StatusBadge, categoryLabel, statusLabel,
 } from '../components/Badges';
 import PageHeader from '../components/PageHeader';
+import Pagination from '../components/Pagination';
+import { displayNumber, fmtDate } from '../utils';
 
 const STATUSES = ['new', 'in_progress', 'waiting', 'done', 'rejected'];
 const CATEGORIES = ['plumbing', 'heating', 'electricity', 'elevator', 'cleaning', 'roof', 'meter_reading', 'other'];
-
-function fmtDate(iso: string) {
-  return new Date(iso).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' });
-}
-
-function displayNumber(seq: number) {
-  return '#' + String(seq).padStart(6, '0');
-}
 
 export default function Requests() {
   const [data, setData] = useState<Paged<RequestResponse> | null>(null);
@@ -159,15 +153,13 @@ export default function Requests() {
         </table>
       </div>
 
-      <div className="flex items-center justify-between text-sm text-slate-500">
-        <div>Всего {data?.total ?? 0}</div>
-        <div className="flex items-center gap-2">
-          <button className="btn-ghost !py-1.5 !px-3" disabled={page === 0} onClick={() => setPage(page - 1)}>←</button>
-          <span>стр. {page + 1}</span>
-          <button className="btn-ghost !py-1.5 !px-3" disabled={data ? (page + 1) * size >= data.total : true}
-                  onClick={() => setPage(page + 1)}>→</button>
-        </div>
-      </div>
+      <Pagination
+        page={page}
+        size={size}
+        total={data?.total ?? 0}
+        shown={data?.items.length ?? 0}
+        onPage={setPage}
+      />
 
       {/* Детальная карточка заявки: на мобильных во всю ширину */}
       {selected && (

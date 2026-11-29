@@ -53,7 +53,8 @@ public class DeliveryService {
         return summaries;
     }
 
-    public IntakeResult.DeliverySummary retry(long deliveryId) {
+    /** Ручной и автоматический повтор: сериализуем, чтобы не гонять одну доставку параллельно. */
+    public synchronized IntakeResult.DeliverySummary retry(long deliveryId) {
         DeliveryRow delivery = deliveries.findById(deliveryId)
                 .orElseThrow(() -> new NotFoundException("Доставка не найдена: " + deliveryId));
         RequestRow request = requests.findById(delivery.getRequestId())

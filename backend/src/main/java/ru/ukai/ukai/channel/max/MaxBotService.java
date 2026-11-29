@@ -50,7 +50,7 @@ public class MaxBotService {
 
     public void handleUpdate(IncomingUpdate update) {
         try {
-            BotReply reply = dialogEngine.handle(CHANNEL, "max:" + update.chatId(),
+            BotReply reply = dialogEngine.handle(CHANNEL, ru.ukai.ukai.dialog.SessionIds.forMax(update.chatId()),
                     update.contact(), update.senderName(), update.text());
             if (reply.text() != null && !reply.text().isBlank()) {
                 transports.getIfAvailable().sendMessage(update.chatId(), reply.text());

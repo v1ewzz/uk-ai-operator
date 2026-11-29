@@ -16,6 +16,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Общий конечный автомат диалога для обоих каналов (ТЗ §3.3, §4.5):
@@ -31,6 +32,12 @@ public class DialogEngine {
     private final LlmClient llm;
     private final RequestIntakeService intake;
     private final RequestRepository requests;
+    /**
+     * Блокировки на идентификатор сессии: два сообщения одного диалога
+     * (например, житель и параллельное уведомление) не должны мешать
+     * друг другу менять состояние read-modify-write.
+     */
+    private final Map<String, Object> sessionLocks = new ConcurrentHashMap<>();
 
     public DialogEngine(SessionRepository sessions, LlmClient llm,
                         RequestIntakeService intake, RequestRepository requests) {
@@ -42,6 +49,21 @@ public class DialogEngine {
 
     public BotReply handle(String channel, String sessionId, String contact,
                            String residentName, String userText) {
+        Object lock = sessionLocks.computeIfAbsent(sessionId, k -> new Object());
+        synchronized (lock) {
+            try {
+                return doHandle(channel, sessionId, contact, residentName, userText);
+            } finally {
+                // сессий ограниченное число, но чистим пустые, чтобы не копить
+                if (sessionLocks.size() > 10_000) {
+                    sessionLocks.clear();
+                }
+            }
+        }
+    }
+
+    private BotReply doHandle(String channel, String sessionId, String contact,
+                              String residentName, String userText) {
         SessionState state = sessions.find(sessionId).orElseGet(SessionState::new);
         state.addTurn("resident", userText);
 

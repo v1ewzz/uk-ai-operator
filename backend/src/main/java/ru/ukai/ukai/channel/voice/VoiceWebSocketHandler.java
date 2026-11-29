@@ -142,7 +142,7 @@ public class VoiceWebSocketHandler extends AbstractWebSocketHandler {
     }
 
     private void handleUtterance(WebSocketSession session, Call call, String text) throws Exception {
-        BotReply reply = dialogEngine.handle("phone", "call:" + call.callId,
+        BotReply reply = dialogEngine.handle("phone", ru.ukai.ukai.dialog.SessionIds.forVoice(call.callId),
                 call.contact, call.name, text);
         send(session, Map.of("type", "bot", "text", reply.text()));
         if (reply.requestCreated()) {

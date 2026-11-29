@@ -2,7 +2,6 @@ package ru.ukai.ukai.channel.max;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
-import ru.ukai.ukai.config.AppProperties;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -26,10 +25,6 @@ public class MockMaxTransport implements MaxTransport {
 
     private final Map<String, List<ChatMessage>> chats = new ConcurrentHashMap<>();
     private Consumer<IncomingUpdate> handler;
-
-    public MockMaxTransport(AppProperties props) {
-        // props используется только для логирования конфигурации при старте
-    }
 
     public void setHandler(Consumer<IncomingUpdate> handler) {
         this.handler = handler;

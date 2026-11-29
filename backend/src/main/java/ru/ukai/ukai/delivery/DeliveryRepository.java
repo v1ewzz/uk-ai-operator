@@ -20,11 +20,6 @@ import java.util.UUID;
 @Repository
 public class DeliveryRepository {
 
-    private static final String COLUMNS = """
-            id, request_id, destination, status, error_text, attempts,
-            created_at, last_attempt_at, updated_at
-            """;
-
     private static final String SELECT_WITH_REQUEST = """
             SELECT d.id, d.request_id, d.destination, d.status, d.error_text, d.attempts,
                    d.created_at, d.last_attempt_at, d.updated_at,
