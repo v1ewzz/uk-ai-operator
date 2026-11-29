@@ -1,0 +1,70 @@
+spring:
+  application:
+    name: uk-ai-operator
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/ukai}
+    username: ${DB_USER:ukai}
+    password: ${DB_PASSWORD:ukai}
+  flyway:
+    enabled: true
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  level:
+    ru.ukai.ukai: DEBUG
+
+app:
+  # sandbox — всё работает без внешних ключей (моки); real — реальные адаптеры читают ключи ниже
+  mode: ${APP_MODE:sandbox}
+  admin:
+    username: ${ADMIN_USER:admin}
+    password: ${ADMIN_PASSWORD:admin}
+  excel:
+    output-dir: ${EXCEL_DIR:./data}
+    # Демонстрация обработки ошибок доставки: первая попытка падает с ошибкой «файл заблокирован»
+    demo-error-on-first-attempt: ${EXCEL_DEMO_ERROR:true}
+  max:
+    mode: ${MAX_MODE:mock}               # mock (симулятор) | api (реальный бот)
+    api-base-url: ${MAX_API_BASE_URL:https://platform-api2.max.ru}
+    api-token: ${MAX_BOT_TOKEN:}
+    poll-interval-ms: ${MAX_POLL_INTERVAL_MS:1000}
+  llm:
+    provider: ${LLM_PROVIDER:mock}       # mock | gigachat | yandexgpt
+    gigachat:
+      api-key: ${GIGACHAT_API_KEY:}
+      base-url: ${GIGACHAT_BASE_URL:https://gigachat.devices.sberbank.ru}
+      auth-url: ${GIGACHAT_AUTH_URL:https://ngw.devices.sberbank.ru:9443}
+      model: ${GIGACHAT_MODEL:GigaChat}
+      # Сертификаты Минцифры; false = не проверять цепочку (только прототип)
+      verify-ssl: ${GIGACHAT_VERIFY_SSL:false}
+    yandexgpt:
+      iam-token: ${YANDEXGPT_IAM_TOKEN:}
+      folder-id: ${YANDEXGPT_FOLDER_ID:}
+      model: ${YANDEXGPT_MODEL:yandexgpt-lite}
+      base-url: ${YANDEXGPT_BASE_URL:https://llm.api.cloud.yandex.net}
+      verify-ssl: ${YANDEXGPT_VERIFY_SSL:true}
+  speech:
+    provider: ${SPEECH_PROVIDER:mock}    # mock | salutespeech
+    salutespeech:
+      api-key: ${SALUTE_API_KEY:}
+      auth-url: ${SALUTE_AUTH_URL:https://ngw.devices.sberbank.ru:9443}
+      base-url: ${SALUTE_BASE_URL:https://smartspeech.sber.ru}
+      verify-ssl: ${SALUTE_VERIFY_SSL:false}
+  sip:
+    host: ${SIP_HOST:}
+    port: ${SIP_PORT:5060}
+    username: ${SIP_USERNAME:}
+    password: ${SIP_PASSWORD:}

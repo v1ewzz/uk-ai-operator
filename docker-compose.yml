@@ -1,0 +1,50 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ukai
+      POSTGRES_USER: ukai
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-ukai}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ukai -d ukai"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/ukai
+      DB_USER: ukai
+      DB_PASSWORD: ${DB_PASSWORD:-ukai}
+      APP_MODE: ${APP_MODE:-sandbox}
+      ADMIN_USER: ${ADMIN_USER:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
+      EXCEL_DIR: /data/excel
+      EXCEL_DEMO_ERROR: ${EXCEL_DEMO_ERROR:-true}
+      MAX_MODE: ${MAX_MODE:-mock}
+      MAX_BOT_TOKEN: ${MAX_BOT_TOKEN:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      GIGACHAT_API_KEY: ${GIGACHAT_API_KEY:-}
+      SPEECH_PROVIDER: ${SPEECH_PROVIDER:-mock}
+      SALUTE_API_KEY: ${SALUTE_API_KEY:-}
+    volumes:
+      - appdata:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+
+volumes:
+  pgdata:
+  appdata:

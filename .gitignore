@@ -1,0 +1,15 @@
+# Сборка и зависимости
+node_modules/
+dist/
+target/
+
+# Локальные данные и секреты
+.env
+data/
+*.log
+
+# Служебное
+.DS_Store
+Thumbs.db
+*.tmp
+*.dump
