@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import ru.ukai.ukai.common.CanonicalRequest;
 import ru.ukai.ukai.common.Categories;
+import ru.ukai.ukai.common.Priorities;
 import ru.ukai.ukai.common.Statuses;
 import ru.ukai.ukai.intake.IntakeResult;
 import ru.ukai.ukai.intake.RequestIntakeService;
@@ -17,6 +18,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Общий конечный автомат диалога для обоих каналов (ТЗ §3.3, §4.5):
@@ -27,6 +30,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public class DialogEngine {
 
     private static final Logger log = LoggerFactory.getLogger(DialogEngine.class);
+    /** Ответ на вопрос о квартире одним номером: «25», «кв. 25», «12а». */
+    private static final Pattern BARE_APARTMENT = Pattern.compile("^(?:кв\\.?\\s*)?№?\\s*(\\d{1,4}[а-яА-Яa-zA-Z]?)$");
 
     private final SessionRepository sessions;
     private final LlmClient llm;
@@ -75,7 +80,13 @@ public class DialogEngine {
         }
 
         BotReply reply;
-        if (state.getPhase() == SessionState.Phase.CONFIRM) {
+        if (state.getPhase() == SessionState.Phase.COLLECTING && isBlank(state.getSlots().description())
+                && state.getPendingIntent() == null
+                && ConfirmationIntent.parse(userText) != ConfirmationIntent.OTHER) {
+            // «да»/«нет» без активной заявки (например, повторное подтверждение) не должно создавать пустое обращение
+            reply = new BotReply("Сейчас нет заявки, ожидающей подтверждения. "
+                    + "Опишите проблему и адрес, и я оформлю новое обращение.", null, null, false);
+        } else if (state.getPhase() == SessionState.Phase.CONFIRM) {
             reply = handleConfirmPhase(state, userText, channel, sessionId, contact);
         } else {
             reply = handleCollectingPhase(state, userText, channel, sessionId, contact);
@@ -88,11 +99,11 @@ public class DialogEngine {
 
     private BotReply handleConfirmPhase(SessionState state, String userText,
                                         String channel, String sessionId, String contact) {
-        String normalized = userText == null ? "" : userText.trim().toLowerCase();
-        if (normalized.matches("(да|ага|верно|всё верно|все верно|подтверждаю|ок|хорошо|да, верно|правильно).*")) {
+        ConfirmationIntent intent = ConfirmationIntent.parse(userText);
+        if (intent == ConfirmationIntent.YES) {
             return submitRequest(state, channel, sessionId, contact);
         }
-        if (normalized.matches("(нет|не верно|неверно|не так|ошибк|изменить|исправить).*")) {
+        if (intent == ConfirmationIntent.NO) {
             state.setPhase(SessionState.Phase.COLLECTING);
             state.setSlots(new DialogSlots(null, state.getSlots().apartment(),
                     state.getSlots().name(), state.getSlots().phone(), null, null, null, null));
@@ -107,7 +118,11 @@ public class DialogEngine {
                                            String channel, String sessionId, String contact) {
         DialogSlots slots = state.getSlots();
         LlmClient.LlmAnalysis analysis = llm.analyze(userText, slots, state.getPhase().name().toLowerCase());
-        slots = slots.merge(analysis.slots()).withCategory(analysis.category());
+        // ответ модели принимаем только в части, подтверждённой словами жителя (ТЗ §4.5)
+        Map<String, String> grounded = SlotGrounding.ground(analysis.slots(), residentText(state));
+        String category = analysis.category() != null && Categories.ALL.contains(analysis.category())
+                ? analysis.category() : null;
+        slots = slots.merge(grounded).withCategory(category);
         state.setSlots(slots);
 
         // начатый сценарий показаний продолжаем, пока житель не скажет иное
@@ -146,6 +161,13 @@ public class DialogEngine {
             state.setApartmentAsked(true);
             return new BotReply("В каком вы живёте квартире? Если адрес уже включает квартиру, просто напишите «нет».", null, null, false);
         }
+        if (isBlank(slots.apartment())) {
+            Matcher bare = BARE_APARTMENT.matcher(userText == null ? "" : userText.trim());
+            if (bare.matches()) {
+                state.setSlots(slots.merge(Map.of("apartment", bare.group(1))));
+                slots = state.getSlots();
+            }
+        }
         if (slots.apartment() == null || slots.apartment().isBlank() || "нет".equalsIgnoreCase(slots.apartment())) {
             state.setSlots(new DialogSlots(slots.address(), "-", slots.name(), slots.phone(),
                     slots.description(), slots.category(), slots.meterType(), slots.meterValue()));
@@ -171,7 +193,11 @@ public class DialogEngine {
         }
 
         state.setPhase(SessionState.Phase.CONFIRM);
-        return new BotReply(summary(state.getSlots()) + " Всё верно, отправляю заявку?", null, null, false);
+        String confirmText = summary(state.getSlots()) + " Всё верно, отправляю заявку?";
+        if (Priorities.EMERGENCY.equals(PriorityRules.evaluate(residentText(state)))) {
+            confirmText += "\n\n" + PriorityRules.EMERGENCY_NOTE;
+        }
+        return new BotReply(confirmText, null, null, false);
     }
 
     private BotReply handleMeterReading(SessionState state, String userText,
@@ -232,16 +258,20 @@ public class DialogEngine {
                 new CanonicalRequest.Property(slots.address(), slots.apartment()),
                 slots.category() != null ? slots.category() : Categories.OTHER,
                 slots.description(),
-                "normal",
+                PriorityRules.evaluate(residentText(state)),
                 new CanonicalRequest.Transcript(List.of(), state.transcriptFullText()),
                 null, metadata);
         IntakeResult result = intake.submit(request);
         log.info("Диалог {} создал заявку #{} через канал {}", sessionId, result.displayNumber(), channel);
         state.setPhase(SessionState.Phase.DONE);
         state.reset();
-        return new BotReply("Заявка #" + String.format("%06d", result.displayNumber())
-                        + " принята и передана. Сообщу вам, когда статус изменится.",
-                result.externalRequestId(), result.displayNumber(), true);
+        String number = String.format("%06d", result.displayNumber());
+        // ТЗ §8: ошибка внешней системы не должна превращаться в ложное «передана»
+        String text = "error".equals(result.deliveryStatus())
+                ? "Заявка #" + number + " зарегистрирована, но передать её во внешнюю систему пока не удалось. "
+                + "Диспетчер видит ошибку в журнале и отправит заявку повторно. Сообщу, когда статус изменится."
+                : "Заявка #" + number + " принята и передана. Сообщу вам, когда статус изменится.";
+        return new BotReply(text, result.externalRequestId(), result.displayNumber(), true);
     }
 
     private String summary(DialogSlots s) {
@@ -258,6 +288,20 @@ public class DialogEngine {
             sb.append("\nЗаявитель: ").append(s.name());
         }
         return sb.toString();
+    }
+
+    private static String residentText(SessionState state) {
+        StringBuilder sb = new StringBuilder();
+        for (SessionState.Turn t : state.getTurns()) {
+            if ("resident".equals(t.speaker()) && t.text() != null) {
+                sb.append(t.text()).append('\n');
+            }
+        }
+        return sb.toString();
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 
     private boolean matchesDecline(String text) {
