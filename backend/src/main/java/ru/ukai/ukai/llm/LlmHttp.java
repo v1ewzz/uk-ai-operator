@@ -10,12 +10,20 @@ import java.security.cert.X509Certificate;
 /** HTTP-клиент для внешних сервисов; опционально без проверки цепочки TLS. */
 public final class LlmHttp {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(LlmHttp.class);
+    private static final java.util.concurrent.atomic.AtomicBoolean WARNED = new java.util.concurrent.atomic.AtomicBoolean();
+
     private LlmHttp() {
     }
 
     public static HttpClient client(boolean verifySsl) {
         if (verifySsl) {
             return HttpClient.newHttpClient();
+        }
+        if (WARNED.compareAndSet(false, true)) {
+            log.warn("Проверка TLS-сертификата внешних API ОТКЛЮЧЕНА (VERIFY_SSL=false): ключи и тексты жителей "
+                    + "уходят по непроверенному каналу. Только для прототипа — для пилота подключите "
+                    + "корневой сертификат НУЦ Минцифры и включите проверку.");
         }
         TrustManager[] trustAll = new TrustManager[]{new X509TrustManager() {
             @Override
