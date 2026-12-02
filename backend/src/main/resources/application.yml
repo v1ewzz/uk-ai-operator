@@ -49,6 +49,7 @@ app:
     mode: ${MAX_MODE:mock}               # mock (симулятор) | api (реальный бот)
     api-base-url: ${MAX_API_BASE_URL:https://platform-api2.max.ru}
     api-token: ${MAX_BOT_TOKEN:}
+    webhook-secret: ${MAX_WEBHOOK_SECRET:}   # секрет подписки webhook (заголовок X-Max-Bot-Api-Secret)
     poll-interval-ms: ${MAX_POLL_INTERVAL_MS:1000}
   llm:
     provider: ${LLM_PROVIDER:mock}       # mock | gigachat | yandexgpt

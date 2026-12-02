@@ -22,11 +22,16 @@ public class MaxBotService {
 
     private static final Logger log = LoggerFactory.getLogger(MaxBotService.class);
     private static final String CHANNEL = "max";
+    /** Служебный текст события «пользователь нажал Начать» (bot_started). */
+    static final String START_COMMAND = "/start";
+    static final String GREETING = "Здравствуйте! Я помогу оформить обращение в управляющую компанию. "
+            + "Опишите проблему одним сообщением: что случилось, адрес и номер квартиры.";
 
     private final DialogEngine dialogEngine;
     private final NotificationService notifications;
     private final ObjectProvider<MaxTransport> transports;
     private final AppProperties props;
+    private final UpdateDeduplicator deduplicator = new UpdateDeduplicator(5000);
 
     public MaxBotService(DialogEngine dialogEngine, NotificationService notifications,
                          ObjectProvider<MaxTransport> transports, AppProperties props) {
@@ -49,7 +54,15 @@ public class MaxBotService {
     }
 
     public void handleUpdate(IncomingUpdate update) {
+        if (!deduplicator.firstTime(update.messageId())) {
+            log.debug("Повторная доставка события MAX {} — пропускаю", update.messageId());
+            return;
+        }
         try {
+            if (START_COMMAND.equals(update.text())) {
+                transports.getIfAvailable().sendMessage(update.chatId(), GREETING);
+                return;
+            }
             BotReply reply = dialogEngine.handle(CHANNEL, ru.ukai.ukai.dialog.SessionIds.forMax(update.chatId()),
                     update.contact(), update.senderName(), update.text());
             if (reply.text() != null && !reply.text().isBlank()) {
@@ -57,8 +70,12 @@ public class MaxBotService {
             }
         } catch (Exception e) {
             log.error("Не удалось обработать сообщение MAX от chat {}: {}", update.chatId(), e.getMessage(), e);
-            transports.getIfAvailable().sendMessage(update.chatId(),
-                    "Извините, произошла техническая ошибка. Попробуйте повторить обращение.");
+            try {
+                transports.getIfAvailable().sendMessage(update.chatId(),
+                        "Извините, произошла техническая ошибка. Попробуйте повторить обращение.");
+            } catch (Exception sendError) {
+                log.error("Не удалось уведомить жителя {} об ошибке: {}", update.chatId(), sendError.getMessage());
+            }
         }
     }
 
