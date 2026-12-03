@@ -12,7 +12,6 @@ import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -41,12 +40,12 @@ public class YandexGptClient implements LlmClient {
             String modelUri = "gpt://" + cfg.folderId() + "/" + cfg.model();
             Map<String, Object> body = Map.of(
                     "modelUri", modelUri,
-                    "completionOptions", Map.of("temperature", 0.1, "maxTokens", 400),
+                    "completionOptions", Map.of("stream", false, "temperature", 0.1, "maxTokens", "400"),
                     "messages", List.of(
                             Map.of("role", "system", "text", SYSTEM_PROMPT),
                             Map.of("role", "user", "text", userText)));
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(cfg.baseUrl() + "/foundationModels/v1/completions"))
+                    .uri(URI.create(cfg.baseUrl() + "/foundationModels/v1/completion"))
                     .header("Authorization", "Bearer " + cfg.iamToken())
                     .header("Content-Type", "application/json")
                     .timeout(Duration.ofSeconds(30))
@@ -54,27 +53,16 @@ public class YandexGptClient implements LlmClient {
                     .build();
             HttpResponse<String> response = LlmHttp.client(cfg.verifySsl())
                     .send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) {
+                throw new IllegalStateException("YandexGPT " + response.statusCode());
+            }
             JsonNode root = mapper.readTree(response.body());
             String content = root.path("result").path("alternatives").path(0)
                     .path("message").path("text").asText();
-            return parse(content);
+            return LlmResponseParser.parse(mapper, content);
         } catch (Exception e) {
             log.warn("YandexGPT недоступен, отвечаю по правилам песочницы: {}", e.getMessage());
             return new LlmAnalysis("request", Map.of(), null);
         }
-    }
-
-    private LlmAnalysis parse(String content) throws Exception {
-        String json = content.trim()
-                .replaceFirst("^```(json)?", "")
-                .replaceFirst("```$", "")
-                .trim();
-        JsonNode root = mapper.readTree(json);
-        Map<String, String> slots = new HashMap<>();
-        JsonNode slotsNode = root.path("slots");
-        slotsNode.fieldNames().forEachRemaining(name ->
-                slots.put(name, slotsNode.path(name).asText()));
-        return new LlmAnalysis(root.path("intent").asText("request"), slots,
-                root.hasNonNull("category") ? root.get("category").asText() : null);
     }
 }

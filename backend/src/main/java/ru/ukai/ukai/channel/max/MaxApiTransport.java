@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 /**
- * Реальный транспорт Bot API MAX (https://dev.max.ru, platform-api2.max.ru).
+ * Реальный транспорт Bot API MAX (https://dev.max.ru).
  * Включается при MAX_MODE=api и MAX_BOT_TOKEN в .env: long polling /updates
  * + отправка сообщений POST /messages (ТЗ §3.1).
  */
@@ -26,13 +26,14 @@ import java.util.function.Consumer;
 public class MaxApiTransport implements MaxTransport {
 
     private static final Logger log = LoggerFactory.getLogger(MaxApiTransport.class);
+    private static final int SEND_ATTEMPTS = 3;
 
     private final AppProperties props;
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(15))
             .build();
     private final ObjectMapper mapper = new ObjectMapper();
-    private volatile long marker = 0;
+    private volatile Long marker = null;
     private volatile boolean running;
     private Consumer<IncomingUpdate> handler;
 
@@ -54,10 +55,12 @@ public class MaxApiTransport implements MaxTransport {
     private void pollLoop() {
         while (running) {
             try {
-                String url = props.max().apiBaseUrl() + "/updates?access_token=" + props.max().apiToken()
-                        + "&marker=" + marker + "&timeouts=30&version=0.0.1";
+                // токен бота — в заголовке Authorization, а не в URL (URL попадает в логи и прокси)
+                String url = props.max().apiBaseUrl() + "/updates?timeout=30&limit=100&types=message_created,bot_started"
+                        + (marker != null ? "&marker=" + marker : "");
                 HttpRequest request = HttpRequest.newBuilder()
                         .uri(URI.create(url))
+                        .header("Authorization", props.max().apiToken())
                         .timeout(Duration.ofSeconds(40))
                         .GET()
                         .build();
@@ -70,7 +73,6 @@ public class MaxApiTransport implements MaxTransport {
                 }
                 JsonNode root = mapper.readTree(response.body());
                 for (JsonNode update : root.path("updates")) {
-                    marker = update.path("marker").asLong(marker);
                     handleUpdateNode(update);
                 }
                 if (root.hasNonNull("marker")) {
@@ -92,39 +94,62 @@ public class MaxApiTransport implements MaxTransport {
     }
 
     private void handleUpdateNode(JsonNode update) {
-        if (!"message_created".equals(update.path("update_type").asText())) {
+        IncomingUpdate incoming = MaxUpdateParser.parse(update);
+        if (incoming == null) {
             return;
         }
-        JsonNode message = update.path("message");
-        String text = message.path("body").path("text").asText(null);
-        String chatId = message.path("recipient").path("chat_id").asText(null);
-        if (text == null || chatId == null) {
-            return;
+        try {
+            handler.accept(incoming);
+        } catch (Exception e) {
+            // одно сломанное сообщение не должно останавливать цикл и повторяться бесконечно
+            log.error("Ошибка обработки обновления MAX {}: {}", incoming.messageId(), e.getMessage(), e);
         }
-        JsonNode sender = message.path("sender");
-        String name = (sender.path("first_name").asText("") + " "
-                + sender.path("last_name").asText("")).trim();
-        handler.accept(new IncomingUpdate(chatId, chatId, name, text));
     }
 
+    /**
+     * Отправка сообщения жителю. При временных сбоях (сеть, 429, 5xx) повторяет до трёх раз,
+     * при окончательной неудаче БРОСАЕТ исключение — иначе уведомление о статусе было бы
+     * помечено отправленным, хотя житель его не получил.
+     */
     @Override
     public void sendMessage(String chatId, String text) {
-        try {
-            String url = props.max().apiBaseUrl() + "/messages?access_token=" + props.max().apiToken()
-                    + "&chat_id=" + chatId;
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(url))
-                    .header("Content-Type", "application/json")
-                    .timeout(Duration.ofSeconds(20))
-                    .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(Map.of("text", text))))
-                    .build();
-            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() >= 300) {
-                log.warn("MAX sendMessage {} : {} {}", chatId, response.statusCode(),
-                        response.body() == null ? "" : response.body().substring(0, Math.min(200, response.body().length())));
+        String url = props.max().apiBaseUrl() + "/messages?chat_id=" + chatId;
+        Exception last = null;
+        for (int attempt = 1; attempt <= SEND_ATTEMPTS; attempt++) {
+            try {
+                HttpRequest request = HttpRequest.newBuilder()
+                        .uri(URI.create(url))
+                        .header("Authorization", props.max().apiToken())
+                        .header("Content-Type", "application/json")
+                        .timeout(Duration.ofSeconds(20))
+                        .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(Map.of("text", text))))
+                        .build();
+                HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+                int status = response.statusCode();
+                if (status < 300) {
+                    return;
+                }
+                String body = response.body() == null ? "" : response.body().substring(0, Math.min(200, response.body().length()));
+                last = new IllegalStateException("MAX sendMessage " + status + ": " + body);
+                if (status != 429 && status < 500) {
+                    break; // 4xx кроме 429 повторять бессмысленно
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Отправка в MAX прервана", e);
+            } catch (Exception e) {
+                last = e;
             }
-        } catch (Exception e) {
-            log.error("Не удалось отправить сообщение в MAX chat {}: {}", chatId, e.getMessage());
+            if (attempt < SEND_ATTEMPTS) {
+                try {
+                    Thread.sleep(1000L * attempt);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Отправка в MAX прервана", e);
+                }
+            }
         }
+        log.error("Не удалось отправить сообщение в MAX chat {}: {}", chatId, last == null ? "" : last.getMessage());
+        throw new IllegalStateException("Не удалось отправить сообщение в MAX: " + (last == null ? "" : last.getMessage()), last);
     }
 }

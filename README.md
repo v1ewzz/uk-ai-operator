@@ -67,7 +67,7 @@ MAX (Bot API / симулятор) ─┐                        ┌→ PostgreS
 
 | Что | Переменные | Режим |
 |---|---|---|
-| MAX Bot API ([dev.max.ru](https://dev.max.ru)) | `MAX_MODE=api`, `MAX_BOT_TOKEN` | long polling `/updates` + `/messages`, либо webhook `/api/v1/max/webhook` |
+| MAX Bot API ([dev.max.ru](https://dev.max.ru)) | `MAX_MODE=api`, `MAX_BOT_TOKEN` (для webhook ещё `MAX_WEBHOOK_SECRET`) | long polling `/updates` + `/messages`, либо webhook `/api/v1/max/webhook` |
 | GigaChat | `LLM_PROVIDER=gigachat`, `GIGACHAT_API_KEY` | OAuth + `/v1/chat/completions` |
 | YandexGPT | `LLM_PROVIDER=yandexgpt`, `YANDEXGPT_IAM_TOKEN`, `YANDEXGPT_FOLDER_ID` | `/foundationModels/v1/completions` |
 | SaluteSpeech (STT/TTS) | `SPEECH_PROVIDER=salutespeech`, `SALUTE_API_KEY` | `/speech:recognize`, `/speech:synthesize` |

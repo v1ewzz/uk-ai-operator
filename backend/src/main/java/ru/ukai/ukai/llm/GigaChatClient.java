@@ -12,7 +12,6 @@ import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -40,7 +39,7 @@ public class GigaChatClient implements LlmClient {
     public LlmAnalysis analyze(String userText, DialogSlots currentSlots, String phase) {
         try {
             String content = chat(userText);
-            return parse(content);
+            return LlmResponseParser.parse(mapper, content);
         } catch (Exception e) {
             log.warn("GigaChat недоступен, отвечаю по правилам песочницы: {}", e.getMessage());
             return new LlmAnalysis("request", Map.of(), null);
@@ -76,6 +75,9 @@ public class GigaChatClient implements LlmClient {
             response = LlmHttp.client(props.llm().gigachat().verifySsl())
                     .send(retry, HttpResponse.BodyHandlers.ofString());
         }
+        if (response.statusCode() != 200) {
+            throw new IllegalStateException("GigaChat chat " + response.statusCode());
+        }
         JsonNode root = mapper.readTree(response.body());
         return root.path("choices").path(0).path("message").path("content").asText();
     }
@@ -90,9 +92,10 @@ public class GigaChatClient implements LlmClient {
                 .uri(URI.create(cfg.authUrl() + "/api/v2/oauth"))
                 .header("Authorization", "Basic " + cfg.apiKey())
                 .header("RqUID", UUID.randomUUID().toString())
-                .header("Content-Type", "application/json")
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .header("Accept", "application/json")
                 .timeout(Duration.ofSeconds(20))
-                .POST(HttpRequest.BodyPublishers.ofString("{\"scope\":\"GIGACHAT_API_PERS\"}"))
+                .POST(HttpRequest.BodyPublishers.ofString("scope=GIGACHAT_API_PERS"))
                 .build();
         HttpResponse<String> response = LlmHttp.client(cfg.verifySsl())
                 .send(request, HttpResponse.BodyHandlers.ofString());
@@ -103,19 +106,5 @@ public class GigaChatClient implements LlmClient {
         accessToken = root.path("access_token").asText();
         tokenExpiresAt = now + 25 * 60 * 1000L;
         return accessToken;
-    }
-
-    private LlmAnalysis parse(String content) throws Exception {
-        String json = content.trim()
-                .replaceFirst("^```(json)?", "")
-                .replaceFirst("```$", "")
-                .trim();
-        JsonNode root = mapper.readTree(json);
-        Map<String, String> slots = new HashMap<>();
-        JsonNode slotsNode = root.path("slots");
-        slotsNode.fieldNames().forEachRemaining(name ->
-                slots.put(name, slotsNode.path(name).asText()));
-        return new LlmAnalysis(root.path("intent").asText("request"), slots,
-                root.hasNonNull("category") ? root.get("category").asText() : null);
     }
 }
