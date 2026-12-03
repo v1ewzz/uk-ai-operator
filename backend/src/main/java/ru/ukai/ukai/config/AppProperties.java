@@ -37,8 +37,12 @@ public record AppProperties(
         }
     }
 
-    public record Speech(String provider, Salutespeech salutespeech) {
+    public record Speech(String provider, Salutespeech salutespeech, Groq groq) {
         public record Salutespeech(String apiKey, String authUrl, String baseUrl, boolean verifySsl) {
+        }
+
+        /** Whisper через Groq: OpenAI-совместимый endpoint /audio/transcriptions. */
+        public record Groq(String apiKey, String baseUrl, String model, String language) {
         }
     }
 }

@@ -66,12 +66,17 @@ app:
       base-url: ${YANDEXGPT_BASE_URL:https://llm.api.cloud.yandex.net}
       verify-ssl: ${YANDEXGPT_VERIFY_SSL:true}
   speech:
-    provider: ${SPEECH_PROVIDER:mock}    # mock | salutespeech
+    provider: ${SPEECH_PROVIDER:mock}    # mock | salutespeech | groq
     salutespeech:
       api-key: ${SALUTE_API_KEY:}
       auth-url: ${SALUTE_AUTH_URL:https://ngw.devices.sberbank.ru:9443}
       base-url: ${SALUTE_BASE_URL:https://smartspeech.sber.ru}
       verify-ssl: ${SALUTE_VERIFY_SSL:false}
+    groq:
+      api-key: ${GROQ_API_KEY:}
+      base-url: ${GROQ_BASE_URL:https://api.groq.com/openai/v1}
+      model: ${GROQ_MODEL:whisper-large-v3-turbo}
+      language: ${GROQ_LANGUAGE:ru}
   sip:
     host: ${SIP_HOST:}
     port: ${SIP_PORT:5060}

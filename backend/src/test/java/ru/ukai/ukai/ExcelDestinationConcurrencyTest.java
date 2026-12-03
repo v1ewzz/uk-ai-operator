@@ -38,7 +38,7 @@ class ExcelDestinationConcurrencyTest {
                 new AppProperties.Excel(tempDir.toString(), demoError),
                 new AppProperties.Max("mock", "", "", 1000),
                 new AppProperties.Llm("mock", null, null),
-                new AppProperties.Speech("mock", null));
+                new AppProperties.Speech("mock", null, null));
         return new ExcelDestination(props);
     }
 
