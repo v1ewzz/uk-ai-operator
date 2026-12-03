@@ -6,7 +6,7 @@
 общий интеграционный слой в место назначения (БД / Excel / CRM). Каналы не
 привязаны к CRM и способу хранения (ТЗ §2, §5, §6).
 
-**Документация:** [ТЗ и архитектура](docs/updated_roles_and_architecture.md) ·
+**Документация:** [проектный README](docs/README.md) · [ТЗ и архитектура](docs/updated_roles_and_architecture.md) ·
 [аналитика проекта](docs/analytics_project.md) · [полная аналитика с диаграммами](docs/analytics_full.md).
 
 ## Быстрый старт
