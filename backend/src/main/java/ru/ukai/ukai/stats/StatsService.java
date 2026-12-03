@@ -68,7 +68,24 @@ public class StatsService {
 
         long total = bySource.stream().mapToLong(SourceCount::getCount).sum();
         return new Overview(total, bySource, byStatus, channels,
-                props.max().mode(), props.llm().provider(), props.speech().provider());
+                modeLabel("max", props.max().mode()),
+                modeLabel("llm", props.llm().provider()),
+                modeLabel("speech", props.speech().provider()));
+    }
+
+    /** Человекочитаемые подписи режимов вместо служебных mock/api на главном экране. */
+    private static String modeLabel(String kind, String value) {
+        String v = value == null ? "" : value.toLowerCase();
+        return switch (kind) {
+            case "max" -> "api".equals(v) ? "MAX Bot API" : "Симулятор (демо)";
+            case "llm" -> switch (v) {
+                case "gigachat" -> "GigaChat";
+                case "yandexgpt" -> "YandexGPT";
+                default -> "Демо-эвристики";
+            };
+            case "speech" -> "salutespeech".equals(v) ? "SaluteSpeech" : "Демо (субтитры)";
+            default -> value;
+        };
     }
 
     public record Overview(long total, List<SourceCount> bySource, List<StatusCount> byStatus,
